@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAM3 · 视频跟踪</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172522;background:#f3f5f4;font:15px/1.55 system-ui,"Noto Sans CJK SC",sans-serif}
+header,main,footer{max-width:1230px;margin:auto;padding:0 28px}header,.row,.actions,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:84px}.brand{font-size:22px;font-weight:700;letter-spacing:-.7px}.brand svg{background:#113831;border-radius:10px;padding:7px}.tag{font:600 12px monospace;background:#dde8e4;color:#265147;padding:3px 7px;border-radius:5px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:20px}section,aside{background:white;border:1px solid #dfe5e1;border-radius:17px;overflow:hidden;box-shadow:0 3px 10px #142c2304}
+section{display:flex;flex-direction:column;align-self:start}.row{padding:15px 20px;min-height:63px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:-.4px}h2{font-size:15px}small,footer,.hint{font-size:13px;color:#61716a}
+button,a{border:1px solid #d5ded9;background:white;cursor:pointer;font:inherit;font-size:14px;font-weight:550;border-radius:9px;color:#1d4339;padding:8px 13px;text-decoration:none;display:inline-block}
+button:hover,a:hover{background:#e9f5ee}button:disabled{opacity:.55;cursor:wait}.plain{border:none;padding:5px 8px;font-size:13px;color:#33705f}
+#stage{background-color:#13201f;background-image:radial-gradient(#32403d 1px,transparent 1px);background-size:18px 18px;display:grid;place-items:center;height:clamp(390px,64vh,750px);position:relative}
+#stage.over{outline:4px solid #4bd29e;outline-offset:-4px}#photo{width:100%;height:100%;object-fit:contain;position:absolute}
+#filename{font:13px monospace;overflow-wrap:anywhere;color:#567067}.status{display:flex;align-items:center;gap:8px;font-size:13px;color:#42564f}
+.dot{width:8px;height:8px;background:#178b64;border-radius:50%}aside{padding:25px;align-self:start}
+form{display:grid;gap:18px}label{display:block;font-size:14px;font-weight:600}
+textarea,select{width:100%;margin-top:8px;background:white;border:1px solid #ccd7d2;border-radius:9px;font:inherit;font-size:15px;font-weight:400;resize:vertical;color:#152b24;padding:11px 12px;display:block}
+textarea{min-height:82px}*:focus-visible{outline:2px solid #328873;outline-offset:2px}
+.hint{margin-top:7px;font-weight:400}#go{background:#11664f;color:white;border:0;font-weight:600;padding:13px;font-size:15px}
+#go:hover{background:#104f40}#go.busy{animation:pulse 1.1s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.7}}
+#note{margin:14px 0 2px;font-size:13px;color:#52635c;overflow-wrap:anywhere}#note.error{color:#a03122}
+hr{border:0;border-top:1px solid #e3eae6;margin:22px 0 16px}
+#list{max-height:220px;overflow:auto;margin:8px 0 18px}.result{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-bottom:1px solid #eef2ee;padding:8px 0;overflow-wrap:anywhere}
+code{white-space:nowrap;font-size:12px;color:#52665e;align-self:center}.actions{gap:9px}.actions a{flex:1;text-align:center}
+footer{padding-top:18px;padding-bottom:24px}#switch{padding:5px 10px}#example{margin-left:auto}
+[hidden]{display:none!important}
+@media(max-width:840px){main{grid-template-columns:1fr;gap:14px}header,main,footer{padding-left:14px;padding-right:14px}header{height:74px}.brand{font-size:18px;gap:8px}.tag{display:none}.status{font-size:12px}#stage{height:44vh;min-height:260px}.row{padding:12px 14px;gap:6px}aside{padding:18px}#release{display:none}form{gap:12px}h1{font-size:18px}}
+
+#stage video,#stage img{width:100%;height:100%;position:absolute;object-fit:contain}
+#stage{height:clamp(340px,57vh,640px)}
+#stage #empty{padding:24px;color:#e2efe9;text-align:center}
+#stage video{background:#13201f}
+#stage img{z-index:1}
+#origin{display:flex;background:#f1f4f2;padding:4px;border-radius:10px}
+#origin button{background:transparent;border:0;flex:1;color:#57655e}
+#origin button.on{background:white;color:#11664f;box-shadow:0 1px 4px #122e251a}
+#stop{color:#973b29;background:#fff4ee;border-color:#ecd2c8}
+progress{display:block;width:100%;height:5px;accent-color:#147455;border:0}
+#downloads{display:flex;flex-wrap:wrap;gap:6px;padding:0 20px 16px}
+#downloads a{font-size:13px;flex:1;text-align:center}
+#hud{padding:4px 0 0}#summary{font-size:13px}#summary b{color:#12644e}
+#list{margin-bottom:0}
+#heading{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#badge{padding:4px 8px;background:#e6f2eb;color:#176448;border-radius:6px;font:600 12px system-ui}
+#presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:-7px}
+#presets button{font-size:13px;color:#115942;background:#f2f8f5;border-color:#cfe2d7;padding:6px 11px}
+#presets button:hover{background:#d7eee3}
+#inputs{display:grid;grid-template-columns:auto 104px;gap:10px}
+input[type=text]{width:100%;display:block;margin-top:7px;border:1px solid #ccd7d2;border-radius:9px;font-size:16px;color:#152b24;padding:12px}
+@media(max-width:840px){#stage{height:38vh;min-height:230px}.brand{font-size:16px}header{gap:4px}.brand svg{width:28px;height:28px}#downloads{padding:0 12px 12px}}
+</style>
+<header>
+
+<div class="brand"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#8af3bd" stroke-width="2.2"><path d="M3 9V3H9M15 3H21V9M3 15V21H9M21 15V21H15"/><circle cx="12" cy="12" r="3.5"/></svg>SAM3 <span class="tag" id="engineTag">原生视频</span></div>
+<div><a href="/demo/highlights.mp4">播放精选</a> <a href="/demo/tracked.mp4">完整结果</a></div>
+</header>
+<main>
+<section>
+<div class="row"><h2 id="source">视频预览</h2><button class="plain" id="example">查看精选</button><button id="upload">选择视频</button><input type="file" hidden id="file" accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,.avi,.mov,.mkv"></div>
+<div id="stage">
+<video controls muted playsinline id="video" src="/demo/highlights.mp4" preload="auto"></video>
+<img id="photo" alt="当前跟踪结果" hidden>
+</div>
+<progress id="progress" value="0" max="1" hidden></progress>
+<div class="row"><span id="filename">highlights.mp4</span><small id="summary">本机处理 · 视频上限 512 MB</small></div>
+<div id="downloads" hidden>
+<a download id="mp4">标注视频</a><a download id="json">轨迹 JSON</a><a download id="zip">掩码 ZIP</a>
+</div>
+</section>
+<aside>
+<form id="form">
+<div id="heading"><h1>视频跟踪</h1><span id="badge">待命</span></div>
+<label>跟踪目标<input id="query" type="text" required maxlength="300" value="car, speed bump" placeholder="例如 red cup"><div id="queryHint" class="hint">支持一到两个类别，使用逗号分隔。橙色表示条纹减速带。</div></label>
+<div id="presets"><button type="button" id="garage">车辆 + 减速带</button><button type="button" id="bump">仅减速带</button></div>
+<button type="submit" id="go">开始跟踪</button>
+<button type="button" id="stop" hidden>停止跟踪</button>
+</form>
+<p id="note" role="status"></p>
+<div id="hud" hidden><hr><div id="heading2" class="actions"><h2>当前目标</h2><small>中心坐标 · 像素</small></div><div id="list"></div></div>
+</aside></main>
+<footer>视频在本机处理，完成后保留结果。精选为已标注视频，请选择自己的视频进行跟踪。</footer>
+<script>
+const $=id=>document.getElementById(id),video=$('video');
+let file=null,fileURL=null,controller=null,busy=false;
+const note=(s,error=false)=>{$('note').textContent=s;$('note').classList.toggle('error',error)};
+function pick(f){
+ if(f&&f.size>=512*1024*1024)return note('请使用小于 512 MB 的视频。',true);
+ if(fileURL)URL.revokeObjectURL(fileURL);
+ file=f;fileURL=f?URL.createObjectURL(f):null;
+ video.pause();video.src=fileURL||'/demo/highlights.mp4';video.hidden=false;video.load();
+ $('photo').hidden=$('downloads').hidden=$('progress').hidden=$('hud').hidden=true;
+ $('filename').textContent=file?file.name:'highlights.mp4';
+ $('summary').textContent='本机处理 · 请求上限 512 MB';$('badge').textContent='待命';
+ $('go').textContent=file?'开始跟踪':'选择待处理视频';
+ note(file?'首次加载模型和缓冲画面需要一些时间。双类别跟踪共用一份 SAM3 权重。':'正在预览已标注的精选。请选择本地视频开始跟踪。')
+}
+$('example').onclick=()=>{$('query').value='car, speed bump';pick(null)};
+$('garage').onclick=()=>{$('query').value='car, speed bump'};
+$('bump').onclick=()=>{$('query').value='speed bump'};
+$('upload').onclick=()=>$('file').click();
+$('file').onchange=e=>{if(e.target.files[0])pick(e.target.files[0]);e.target.value=''};
+function formData(){
+ const fd=new FormData();
+ fd.append('query',$('query').value);
+ return fd
+}
+function setBusy(value){
+ busy=value;
+ for(const id of ['garage','bump','query','example','upload'])$(id).disabled=value;
+ $('go').hidden=value;$('stop').hidden=!value;$('stop').disabled=false;
+}
+function display(d){
+ $('photo').hidden=false;$('photo').src=d.preview;
+ $('badge').textContent='跟踪中';
+ $('hud').hidden=false;$('list').replaceChildren();
+ const count=d.results.filter(r=>r.box).length;
+ for(const obj of d.results){
+  const row=document.createElement('div'),label=document.createElement('span'),xy=document.createElement('code');
+  row.className='result';label.textContent='#'+obj.id+'  '+(obj.label==='speed bump'?'减速带':obj.label==='car'?'车辆':obj.label);xy.textContent=obj.center?obj.center.join(', '):'暂时丢失';
+  row.append(label,xy);$('list').append(row)
+ }
+ const bumps=d.results.filter(r=>r.box&&r.label==='speed bump').length;
+ const cars=d.results.filter(r=>r.box&&r.label==='car').length;
+ const detail=count===bumps+cars&&count ? [cars?cars+' 辆车':'',bumps?bumps+' 个减速带掩码':''].filter(Boolean).join(' · '):count+' 个目标';
+ $('summary').textContent='第 '+(d.frame+1)+(d.total?' / '+d.total:'')+' 帧 · '+detail;
+ note(count?'SAM3 正在分割和跟踪目标。':'本帧无匹配目标，继续搜索。');
+ if(d.total){$('progress').hidden=false;$('progress').max=d.total;$('progress').value=d.frame+1}
+}
+async function processFile(){
+ const fd=formData();fd.append('video',file);
+ controller=new AbortController();
+ const res=await fetch('/track/video',{method:'POST',body:fd,signal:controller.signal});
+ if(!res.ok)throw new Error((await res.json()).error);
+ const reader=res.body.getReader(),decoder=new TextDecoder();let buffer='',finished=false;
+ while(true){
+  const {value,done}=await reader.read();if(done)break;
+  buffer+=decoder.decode(value,{stream:true});const lines=buffer.split('\n');buffer=lines.pop();
+  for(const line of lines){
+   if(!line)continue;
+   const d=JSON.parse(line);
+   if(d.stage==='error')throw new Error(d.error);
+   if(d.stage==='frame')display(d);
+   if(d.stage==='done'){
+    finished=true;const base='/track/output/'+d.token+'/';
+    for(const [id,name] of [['mp4','tracked.mp4'],['json','tracks.json'],['zip','masks.zip']])$(id).href=base+name+'?download=1';
+    $('downloads').hidden=false;$('photo').hidden=true;video.hidden=false;video.controls=true;video.src=base+'tracked.mp4';video.load();
+    $('badge').textContent='已完成';$('summary').textContent=d.count+' 帧 · '+d.elapsed+' 秒';
+    note('跟踪完成。点击播放查看完整结果，或下载视频、坐标和掩码。');
+   }
+  }
+ }
+ if(!finished)throw new Error('连接已中断，请重新开始。')
+}
+$('stop').onclick=()=>{if(controller)controller.abort()};
+$('form').onsubmit=async e=>{
+ e.preventDefault();
+ if(busy)return;
+ if(!file){$('file').click();return}
+ setBusy(true);video.pause();video.hidden=true;
+ $('photo').hidden=$('downloads').hidden=$('progress').hidden=$('hud').hidden=true;
+ $('badge').textContent='准备中';note('正在加载 SAM3，最多缓冲 15 帧。');
+ try{await processFile()}
+ catch(err){
+   const stopped=err.name==='AbortError';
+   $('badge').textContent=stopped?'已停止':'未完成';
+   note(stopped?'已停止跟踪。':err.message,!stopped);
+   if($('photo').hidden)video.hidden=false
+ }finally{controller=null;setBusy(false)}
+};
+pick(null);
+</script></html>

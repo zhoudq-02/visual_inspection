@@ -1,0 +1,28 @@
+{
+  "frames": 4119,
+  "fps": 9.993084112149532,
+  "highlight_frames": 462,
+  "vehicle_masks_unchanged": true,
+  "car_frames": 4014,
+  "bump_frames": 1181,
+  "both_frames": 1181,
+  "bump_intervals_inclusive": [
+    [
+      0,
+      666
+    ],
+    [
+      927,
+      994
+    ],
+    [
+      3486,
+      3679
+    ],
+    [
+      3867,
+      4118
+    ]
+  ],
+  "max_simultaneous_bumps": 1
+}
